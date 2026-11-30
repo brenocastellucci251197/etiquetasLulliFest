@@ -177,7 +177,7 @@
 
 <header>
   <div class="logo-dot"></div>
-  <h1>LULLIFEST — Etiquetas e caixas por cor <span style="font-size:13px;font-weight:500;color:#888;vertical-align:middle">versão 30/11 · 08h45</span></h1>
+  <h1>LULLIFEST — Etiquetas e caixas por cor <span style="font-size:13px;font-weight:500;color:#888;vertical-align:middle">versão 30/11 · 09h00</span></h1>
 </header>
 
 <div class="container">
@@ -1738,6 +1738,22 @@ function dividirEmBlocos(linhas, quantidade) {
   return blocos;
 }
 
+// O número lido na etiqueta às vezes vem grudado no texto seguinte: em algumas
+// etiquetas o ML imprime "Envio: 48495581690" e logo depois o mesmo número de
+// novo (embaixo do código de barras), e a leitura juntava os dois em
+// "4849558169048495581690", que não existe na folha. Também há etiquetas com o
+// número partido por espaço ("485034 22726"). Então testa as junções dos
+// pedaços, da menor pra maior, e fica com a primeira que existe na folha.
+function escolherNumeroPedido(bruto, folhaTitles) {
+  const pedacos = String(bruto).trim().split(/\s+/).filter(Boolean);
+  let acumulado = "";
+  for (const p of pedacos) {
+    acumulado += p;
+    if (acumulado.length >= 8 && folhaTitles[acumulado]) return acumulado;
+  }
+  return pedacos.join("");
+}
+
 function extractTitlesFromFolha(items) {
   const headerItem = items.find((it) => /Identif/i.test(it.str));
   const tableItems = headerItem ? items.filter((it) => it.y < headerItem.y) : items;
@@ -2158,7 +2174,7 @@ async function stampTitlesOnPdf(originalArrayBuffer, onProgress, cfg) {
     // O ML passou a imprimir "Envio: 485034 22726" (nº do envio) em vez de
     // "Venda:" em parte das etiquetas; a folha traz o mesmo "Envio:".
     const vendaMatch = info.pageText.match(/(?:Venda|Pack ID|Envio):\s*([\d ]{10,25})/i);
-    if (vendaMatch) lastOrderNumber = vendaMatch[1].replace(/\s+/g, "");
+    if (vendaMatch) lastOrderNumber = escolherNumeroPedido(vendaMatch[1], folhaTitles);
 
     const info2 = lastOrderNumber ? folhaTitles[lastOrderNumber] : null;
     if (!info2 || !info2.products || info2.products.length === 0) continue;
