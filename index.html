@@ -177,7 +177,7 @@
 
 <header>
   <div class="logo-dot"></div>
-  <h1>LULLIFEST — Etiquetas e caixas por cor <span style="font-size:13px;font-weight:500;color:#888;vertical-align:middle">versão 23/11 · 11h00</span></h1>
+  <h1>LULLIFEST — Etiquetas e caixas por cor <span style="font-size:13px;font-weight:500;color:#888;vertical-align:middle">versão 30/11 · 08h45</span></h1>
 </header>
 
 <div class="container">
@@ -265,7 +265,7 @@
     </label>
     <label class="campo">
       <span>Modelos de forminha (separe por vírgula) — quando o título tem um deles, é esse o nome que sai</span>
-      <input type="text" id="lModelos" value="Bali Borda, Borda Bali=Bali Borda, Bali sem borda=Bali, Borda=Bali Borda, Bali, Dubai, Beauty, Melissa, Paris, Scrad 3D, Scrad=Scrad 3D, Nobile, Panton, Pompom, Pom Pom=Pompom" />
+      <input type="text" id="lModelos" value="Bali Borda, Borda Bali=Bali Borda, Bali sem borda=Bali, Borda=Bali Borda, Bali, Dubai, Beauty, Melissa, Paris, Scrad 3D, Scrad=Scrad 3D, Scrap 3D=Scrad 3D, Scrap3d=Scrad 3D, Scrap=Scrad 3D, Nobile, Panton, Pompom, Pom Pom=Pompom" />
     </label>
     <p class="dica">Use <b>como aparece=nome na etiqueta</b> pra apelidos: <i>Bali sem borda=Bali</i>, <i>Scrad=Scrad 3D</i>.</p>
     <label class="campo">
@@ -888,8 +888,8 @@ function acharModelo(titulo, cfg) {
 }
 
 // "160 un", "160un", "160 unid.", "160 unidades", "160 pçs", "160 peças" —
-// e também "120 forminhas", que é como muitos títulos começam.
-const RE_UNIDADES_SRC = "(\\d{1,5})\\s*(?:un(?:i|id|ids|idade|idades)?\\.?|u\\.|p[çc]s|pe[çc]as|forminhas?)(?![A-Za-zÀ-ÿ])";
+// e também "120 forminhas" / "120 Kit Forminhas", que é como muitos títulos começam.
+const RE_UNIDADES_SRC = "(\\d{1,5})\\s*(?:un(?:i|id|ids|idade|idades)?\\.?|u\\.|p[çc]s|pe[çc]as|forminhas?|kit\\s+(?:de\\s+)?forminhas?)(?![A-Za-zÀ-ÿ])";
 const RE_UNIDADES = new RegExp(RE_UNIDADES_SRC, "i");
 const RE_UNIDADES_G = new RegExp(RE_UNIDADES_SRC, "gi");
 // "Kit 4 cores", "4 cores"
@@ -1263,6 +1263,11 @@ function carregarPreferencias() {
     if (typeof dados.lModelos === "string" && !/(^|,)\s*borda\s*=/i.test(dados.lModelos)) {
       dados.lModelos = dados.lModelos.replace(/(Bali sem borda=Bali\s*,?)/i, "$1 Borda=Borda Bali,");
       if (!/borda\s*=/i.test(dados.lModelos)) dados.lModelos += ", Borda=Borda Bali";
+    }
+    // Anúncios/SKUs da Scrad 3D escritos "Scrap3d" (nov/26).
+    if (typeof dados.lModelos === "string" && !/scrap/i.test(dados.lModelos)) {
+      dados.lModelos = dados.lModelos.replace(/(Scrad=Scrad 3D)/i, "$1, Scrap 3D=Scrad 3D, Scrap3d=Scrad 3D, Scrap=Scrad 3D");
+      if (!/scrap/i.test(dados.lModelos)) dados.lModelos += ", Scrap 3D=Scrad 3D, Scrap3d=Scrad 3D, Scrap=Scrad 3D";
     }
     for (const id of CAMPOS_TEXTO) {
       if (typeof dados[id] === "string") document.getElementById(id).value = dados[id];
@@ -1776,7 +1781,15 @@ function extractTitlesFromFolha(items) {
 
   // O "Pack ID" fica na mesma linha/bloco do pedido, perto do "Venda:" — associa
   // ao marcador de venda mais próximo em altura (mesmo pedido na folha).
+  // Formato novo (nov/26): cada pedido tem "Envio:" OU "Pack ID:" sozinho.
+  // Pack ID longe de qualquer Venda/Envio é o identificador do próprio pedido
+  // — sem isso a folha ficava com menos marcadores que blocos e cada produto
+  // ia parar no pedido de cima.
+  const soltos = packIdLines.filter((p) => !vendaMarkers.some((m) => Math.abs(m.y - p.y) < 14));
+  for (const p of soltos) vendaMarkers.push({ y: p.y, number: p.packId, packId: p.packId });
+  vendaMarkers.sort((a, b) => b.y - a.y);
   for (const p of packIdLines) {
+    if (soltos.includes(p)) continue;
     let closest = null;
     let minDist = Infinity;
     for (const m of vendaMarkers) {
