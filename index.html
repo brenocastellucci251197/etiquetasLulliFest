@@ -177,7 +177,7 @@
 
 <header>
   <div class="logo-dot"></div>
-  <h1>LULLIFEST — Etiquetas e caixas por cor <span style="font-size:13px;font-weight:500;color:#888;vertical-align:middle">versão 03/12 · 11h30</span></h1>
+  <h1>LULLIFEST — Etiquetas e caixas por cor <span style="font-size:13px;font-weight:500;color:#888;vertical-align:middle">versão 03/12 · 12h20</span></h1>
 </header>
 
 <div class="container">
@@ -241,6 +241,7 @@
       <label><input type="checkbox" id="lAtivo" checked /> Converter forminhas em caixas</label>
       <label><input type="checkbox" id="lMostrarUn" checked /> Mostrar as unidades junto</label>
       <label><input type="checkbox" id="lTrocarTitulo" checked /> Trocar o título longo pelo modelo</label>
+      <label><input type="checkbox" id="lAcetato" checked /> Caixa de acetato: só a medida e o total de unidades</label>
     </div>
     <p class="dica">
       Lê o <b>modelo</b> e as <b>unidades</b> do título, as <b>cores</b> da variação (ou do título, depois da palavra “cores”),
@@ -386,7 +387,7 @@ function setStatus(text, kind) {
 // Opções escolhidas pelo usuário
 // ------------------------------------------------------------------
 
-const CAMPOS_CHECK = ["fNome", "fVariacao", "fQtd", "fSku", "fSkuPai", "fObs", "lAtivo", "lMostrarUn", "lTrocarTitulo"];
+const CAMPOS_CHECK = ["fNome", "fVariacao", "fQtd", "fSku", "fSkuPai", "fObs", "lAtivo", "lMostrarUn", "lTrocarTitulo", "lAcetato"];
 const CAMPOS_TEXTO = ["ordenacao", "tamanhoFonte", "mensagem", "lCaixa", "lIncluir", "lExcluir", "lModelos", "lModeloPadrao", "lCaixaModelo", "lNaoCor", "lTrocaCor", "lTrocaCorModelos", "lCorDupla", "lCompostas", "lAbrev"];
 
 // Tamanhos de fonte: [alvo p/ calcular a faixa, máximo, mínimo]
@@ -426,6 +427,7 @@ function lerConfig() {
     abrev: (atualizarAbreviacoes(v("lAbrev").value), v("lAbrev").value),
     modeloPadrao: v("lModeloPadrao").value.trim(),
     lTrocarTitulo: v("lTrocarTitulo").checked,
+    lAcetato: v("lAcetato").checked,
   };
 }
 
@@ -1207,7 +1209,54 @@ function descreverCaixas(unidades, porCaixa, cor) {
 
 // Monta a linha de UM produto respeitando o que foi marcado. Aceita tanto o
 // formato do Mercado Livre (quantidade) quanto o da Shopee (qtd).
+// ------------------------------------------------------------------
+// Caixas de acetato: é o mesmo produto em vários anúncios ("Caixas De
+// Acetato Transparente 5x5x3 cm…", "25 Cxs. Acetato 5x5x3…"); muda só a
+// quantidade. Na etiqueta sai só "CAIXA ACETATO 5X5X3: 100 UN", com a
+// quantidade do pacote (variação > título > SKU) × a quantidade comprada.
+// ------------------------------------------------------------------
+const RE_MEDIDA = /(\d+(?:[.,]\d+)?)\s*[xX×]\s*(\d+(?:[.,]\d+)?)\s*[xX×]\s*(\d+(?:[.,]\d+)?)/;
+function caixaAcetato(p, cfg) {
+  if (!cfg.lAcetato || !p || !p.title) return null;
+  const titulo = String(p.title);
+  if (!/acetato/i.test(titulo) || !/(?<![A-Za-zÀ-ÿ])(caixas?|cxs?)(?![A-Za-zÀ-ÿ])/i.test(titulo) || /forminh/i.test(titulo)) return null;
+  const varTxt = String(p.variacao || "");
+  const sku = String(p.sku || "");
+  let medida = null;
+  for (const fonte of [titulo, varTxt, sku]) {
+    const m = fonte.match(RE_MEDIDA);
+    if (m) { medida = [m[1], m[2], m[3]].map((n) => n.replace(".", ",")).join("X"); break; }
+  }
+  if (!medida) return null;
+  const semMedida = (t) => String(t).replace(new RegExp(RE_MEDIDA.source, "g"), " ");
+  const UN = "(\\d{1,5})\\s*(?:un(?:i|id|ids|idade|idades)?\\.?|u\\.|p[çc]s|pe[çc]as|cxs?\\.?|caixas?|caixinhas?)(?![A-Za-zÀ-ÿ])";
+  let porPacote = null;
+  const v = semMedida(varTxt);
+  const mVar = v.match(new RegExp(UN, "i")) || v.match(/(?:^|[,;|])\s*(\d{1,5})\s*(?=$|[,;|])/);
+  if (mVar) porPacote = parseInt(mVar[1], 10);
+  if (!porPacote) {
+    const t = semMedida(titulo);
+    const mT = t.match(new RegExp(UN, "i")) || t.match(/kit\s*(?:c\/|com|de)?\s*(\d{1,5})(?![\d])/i);
+    if (mT) porPacote = parseInt(mT[1], 10);
+  }
+  if (!porPacote) {
+    const s2 = semMedida(sku);
+    const mS = s2.match(/kit\s*(\d{1,5})/i) || s2.match(/(\d{1,5})\s*(?:un|uni|unid|cx|cxs)\b/i) || s2.match(/[-_](\d{1,5})\s*$/);
+    if (mS) porPacote = parseInt(mS[1], 10);
+  }
+  const qtd = parseInt(String(p.qtd || p.quantidade || "1").replace(/\D/g, ""), 10) || 1;
+  return { medida, unidades: porPacote ? porPacote * qtd : null, qtd };
+}
+
+function textoAcetato(medida, unidades, qtdSemConta) {
+  return unidades
+    ? `CAIXA ACETATO ${medida}: ${unidades} UN`
+    : `CAIXA ACETATO ${medida} — Qtd: ${qtdSemConta} — CONFERIR QUANTIDADE`;
+}
+
 function montarLinhaProduto(p, cfg) {
+  const ac = caixaAcetato(p, cfg);
+  if (ac) return textoAcetato(ac.medida, ac.unidades, ac.qtd);
   const partes = [];
   // Lulli: as caixas vêm PRIMEIRO na linha — é o que a expedição lê de relance.
   // Quando há caixas, a variação e a "Qtd" saem, porque as cores e a conta já
@@ -1224,7 +1273,20 @@ function montarLinhaProduto(p, cfg) {
 }
 
 function montarParagrafos(produtos, cfg, extras) {
-  const linhas = (produtos || []).map((p) => montarLinhaProduto(p, cfg)).filter(Boolean);
+  // Várias caixas de acetato da MESMA medida no pedido viram uma linha só,
+  // com as unidades somadas (25 un + 100 un → 125 un).
+  const linhas = [];
+  const acetatos = new Map();
+  for (const p of produtos || []) {
+    const ac = caixaAcetato(p, cfg);
+    if (ac && ac.unidades) {
+      const ja = acetatos.get(ac.medida);
+      if (ja) { ja.unidades += ac.unidades; linhas[ja.pos] = textoAcetato(ac.medida, ja.unidades); continue; }
+      acetatos.set(ac.medida, { unidades: ac.unidades, pos: linhas.length });
+    }
+    const l = montarLinhaProduto(p, cfg);
+    if (l) linhas.push(l);
+  }
   if (cfg.obs && extras && extras.obs) linhas.push("Obs. do cliente: " + extras.obs);
   if (cfg.mensagem) linhas.push(cfg.mensagem);
   return linhas;
