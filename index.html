@@ -177,7 +177,7 @@
 
 <header>
   <div class="logo-dot"></div>
-  <h1>LULLIFEST — Etiquetas e caixas por cor <span style="font-size:13px;font-weight:500;color:#888;vertical-align:middle">versão 30/11 · 09h00</span></h1>
+  <h1>LULLIFEST — Etiquetas e caixas por cor <span style="font-size:13px;font-weight:500;color:#888;vertical-align:middle">versão 03/12 · 11h30</span></h1>
 </header>
 
 <div class="container">
@@ -292,7 +292,7 @@
     </label>
     <label class="campo">
       <span>Cores compostas — 2ª palavra que NÃO é outra cor (ex.: “Azul-celeste” = 1 cor só)</span>
-      <input type="text" id="lCompostas" value="Celeste, Grécia, Água, Limão, Chá, Turquesa, Oliva, Musgo, Menta, Royal, Marinho, Tiffany, Candy, Bandeira, Militar, Petróleo, Piscina, Quente" />
+      <input type="text" id="lCompostas" value="Sereno, Celeste, Grécia, Água, Limão, Chá, Turquesa, Oliva, Musgo, Menta, Royal, Marinho, Tiffany, Candy, Bandeira, Militar, Petróleo, Piscina, Quente" />
     </label>
     <label class="campo">
       <span>Palavra do título que NÃO é cor, por modelo (ex.: Beauty=Ouro → o “Ouro” do título da Beauty é a borda, ignora)</span>
@@ -732,6 +732,20 @@ function acharCoresLulli(p) {
     if (daVar.length && !daVar.some((c) => RE_TEM_COR.test(c.nome)) && daVar.every((c) => /\d/.test(c.nome) || c.nome.replace(/\s/g, "").length <= 3)) daVar = [];
     // Uma variação de um pedaço só precisa ter cara de cor (ou ser a única
     // coisa que tem); "Nº 5" já caiu no filtro acima.
+    // Variação com o nome curto e SKU com o nome inteiro ("Rosa e Pink" +
+    // "Panton-40Pink+40RosaSereno"): fica com o nome do SKU — ROSA SERENO.
+    if (daVar.length && p.sku) {
+      const doSku = coresDoSku(p.sku);
+      daVar = daVar.map((c) => {
+        if (doSku.some((s) => s.canon === c.canon)) return c;
+        const n = c.nome.split(/\s+/).length;
+        const maiores = doSku.filter((s) => {
+          const w = s.nome.split(/\s+/);
+          return w.length > n && normalizarCor(w.slice(0, n).join(" ")) === c.canon && !daVar.some((d) => d.canon === s.canon);
+        });
+        return maiores.length === 1 ? maiores[0] : c;
+      });
+    }
     if (daVar.length) return { cores: daVar, origem: "variação" };
   }
   const titulo = String(p.title || "");
@@ -1029,6 +1043,18 @@ function caixasLulli(p, cfg) {
       cores = [{ canon: normalizarCor(nome), nome }];
       origem += " (cor dupla)";
     }
+    // "Kit 48 Forminhas Flor Beauty Ouro" + variação "Vermelho": o anúncio é
+    // da linha com borda ouro, então a forminha é VERMELHO OURO. Só completa
+    // quando a cor ainda não fala de acabamento ("Branco/Prata", "Dourado").
+    const reAcab = new RegExp(
+      modelo.replace(/\s+/g, "\\s*") + "\\s+(ouro|dourad[oa]|prata|pratead[oa])(?![A-Za-zÀ-ÿ])",
+      "i"
+    );
+    const mAcab = titulo.match(reAcab);
+    if (mAcab && cores.length === 1 && !/ouro|dourad|prata|pratead|gold|rose|bronze|cobre/i.test(cores[0].nome)) {
+      const nome = cores[0].nome + (/^(ouro|dourad)/i.test(mAcab[1]) ? " OURO" : " PRATA");
+      cores = [{ canon: normalizarCor(nome), nome }];
+    }
   }
 
   // Anúncios antigos com o nome de cor errado: "Verde Claro" é a Pistache
@@ -1245,6 +1271,9 @@ function carregarPreferencias() {
     }
     if (typeof dados.lTrocaCor === "string" && !/laranja\s*=\s*laranja\s*kraft/i.test(dados.lTrocaCor)) {
       dados.lTrocaCor = [dados.lTrocaCor.trim(), "Panton: Laranja=Laranja Kraft"].filter(Boolean).join(", ");
+    }
+    if (typeof dados.lCompostas === "string" && !/sereno/i.test(dados.lCompostas)) {
+      dados.lCompostas = [dados.lCompostas.trim(), "Sereno"].filter(Boolean).join(", ");
     }
     if (typeof dados.lCompostas === "string" && !/gr[eé]cia/i.test(dados.lCompostas)) {
       dados.lCompostas = [dados.lCompostas.trim(), "Grécia"].filter(Boolean).join(", ");
