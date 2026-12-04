@@ -177,7 +177,7 @@
 
 <header>
   <div class="logo-dot"></div>
-  <h1>LULLIFEST — Etiquetas e caixas por cor <span style="font-size:13px;font-weight:500;color:#888;vertical-align:middle">versão 04/12 · 11h10</span></h1>
+  <h1>LULLIFEST — Etiquetas e caixas por cor <span style="font-size:13px;font-weight:500;color:#888;vertical-align:middle">versão 04/12 · 14h20</span></h1>
 </header>
 
 <div class="container">
@@ -1241,9 +1241,19 @@ function tapetinho(p, cfg) {
   }
   let cor = String(p.cor || "").trim();
   if (!cor) cor = String(p.variacao || "").replace(/\d+(?:[.,]\d+)?\s*(?:cm|un\w*|moldes?)?/gi, " ").replace(/[,;|/]+/g, " ").trim();
+  // Shopee: "Variação: 200" vem sem cor — pega do SKU
+  // (TAPETINHO-TRANSPARENTE-N7) ou do título ("…Transparente 7 cm…").
+  if (!cor && p.sku) {
+    const doSku = coresDoSku(String(p.sku));
+    if (doSku.length) cor = doSku.map((c) => c.nome).join(" + ");
+  }
   if (!cor) {
     const mC = titulo.match(/cores\s+(.+)$/i);
     if (mC) cor = mC[1];
+  }
+  if (!cor) {
+    const doTitulo = coresPorDicionario(titulo);
+    if (doTitulo.length === 1) cor = doTitulo[0].nome;
   }
   cor = cor.replace(/-/g, " ").replace(/\s+/g, " ").trim().toUpperCase();
   const nome = ("TAPETINHO" + medida + (cor ? " " + cor : "")).trim();
