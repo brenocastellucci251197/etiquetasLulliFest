@@ -177,7 +177,7 @@
 
 <header>
   <div class="logo-dot"></div>
-  <h1>LULLIFEST — Etiquetas e caixas por cor <span style="font-size:13px;font-weight:500;color:#888;vertical-align:middle">versão 04/12 · 10h20</span></h1>
+  <h1>LULLIFEST — Etiquetas e caixas por cor <span style="font-size:13px;font-weight:500;color:#888;vertical-align:middle">versão 04/12 · 11h10</span></h1>
 </header>
 
 <div class="container">
@@ -2191,7 +2191,10 @@ function drawFittedParagraphs(page, paragraphs, { x, yTop, yBottom, maxWidth, fo
     const perParagraphLines = paragraphs.map((p) => wrapTextLines(p, font, size, maxWidth));
     const totalLines = perParagraphLines.reduce((sum, l) => sum + l.length, 0);
     const totalHeight = (totalLines + (paragraphs.length - 1) * paragraphGap) * lineHeight;
-    if (totalHeight <= availableHeight) {
+    // Palavra comprida demais (SKU sem espaço) não quebra: nesse tamanho ela
+    // passaria da borda da etiqueta, então tenta uma letra menor.
+    const largo = perParagraphLines.some((ls) => ls.some((l) => font.widthOfTextAtSize(l, size) > maxWidth + 0.5));
+    if (totalHeight <= availableHeight && !largo) {
       chosenSize = size;
       chosenLines = perParagraphLines;
       break;
@@ -2358,7 +2361,7 @@ async function stampTitlesOnPdf(originalArrayBuffer, onProgress, cfg) {
         yBottom,
         maxWidth: larguraTexto,
         font,
-        maxSize: Math.max(cfg.tamMax, 12),
+        maxSize: Math.max(cfg.tamMax, 14),
         minSize,
       });
       titlesFound.push({ venda: lastOrderNumber, title: paragraphs.join("  |  "), itens: info2.products.length, produtos: info2.products });
@@ -3061,11 +3064,14 @@ async function montarPdfEtiquetas(unidades, cfg, diag, onProgress) {
     // junto, mantendo a proporção, até o teto de 45% da altura.
     let alturaImagem = targetH;
     if (temInfo) {
+      // Reserva a faixa pensando em letra de 12 (não 8): com 1 ou 2 linhas a
+      // etiqueta encolhe uns poucos pontos e o texto sai bem mais legível.
+      const tamFaixa = Math.max(cfg.tamAlvo, 12);
       const linhas = paragraphs.reduce(
-        (soma, p) => soma + wrapTextLines(p, font, cfg.tamAlvo, targetW - 20).length,
+        (soma, p) => soma + wrapTextLines(p, font, tamFaixa, targetW - 20).length,
         0
       );
-      let faixa = (linhas + (paragraphs.length - 1) * 0.5) * cfg.tamAlvo * 1.3 + 12;
+      let faixa = (linhas + (paragraphs.length - 1) * 0.5) * tamFaixa * 1.3 + 12;
       faixa = Math.min(Math.max(faixa, 26), targetH * 0.45);
       alturaImagem = targetH - faixa;
     }
@@ -3103,7 +3109,9 @@ async function montarPdfEtiquetas(unidades, cfg, diag, onProgress) {
         yBottom: 4,
         maxWidth: targetW - 20,
         font,
-        maxSize: cfg.tamMax,
+        // Pedido de uma linha só ("BALI: 3 CX VERDE MUSGO (120 un)") sobra
+        // espaço embaixo da etiqueta: a letra cresce até 14 pra usar ele.
+        maxSize: Math.max(cfg.tamMax, 14),
         minSize: cfg.tamMin,
       });
       titlesFound.push({ venda: u.pedido, title: paraDesenhar.join("  |  "), itens: (u.produtos || []).length, produtos: u.produtos || [] });
