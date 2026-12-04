@@ -177,7 +177,7 @@
 
 <header>
   <div class="logo-dot"></div>
-  <h1>LULLIFEST — Etiquetas e caixas por cor <span style="font-size:13px;font-weight:500;color:#888;vertical-align:middle">versão 03/12 · 12h40</span></h1>
+  <h1>LULLIFEST — Etiquetas e caixas por cor <span style="font-size:13px;font-weight:500;color:#888;vertical-align:middle">versão 04/12 · 10h20</span></h1>
 </header>
 
 <div class="container">
@@ -241,7 +241,7 @@
       <label><input type="checkbox" id="lAtivo" checked /> Converter forminhas em caixas</label>
       <label><input type="checkbox" id="lMostrarUn" checked /> Mostrar as unidades junto</label>
       <label><input type="checkbox" id="lTrocarTitulo" checked /> Trocar o título longo pelo modelo</label>
-      <label><input type="checkbox" id="lAcetato" checked /> Caixas (acetato, kraft, maleta…): só o tipo, a medida e o total de unidades</label>
+      <label><input type="checkbox" id="lAcetato" checked /> Caixas e tapetinhos: só o tipo, a medida (e a cor) e o total de unidades</label>
     </div>
     <p class="dica">
       Lê o <b>modelo</b> e as <b>unidades</b> do título, as <b>cores</b> da variação (ou do título, depois da palavra “cores”),
@@ -1216,8 +1216,45 @@ function descreverCaixas(unidades, porCaixa, cor) {
 // quantidade do pacote (variação > título > SKU) × a quantidade comprada.
 // ------------------------------------------------------------------
 const RE_MEDIDA = /(\d+(?:[.,]\d+)?)\s*[xX×]\s*(\d+(?:[.,]\d+)?)\s*[xX×]\s*(\d+(?:[.,]\d+)?)/;
+// Tapetinhos: "Kit Tapetinhos Doces 7cm Várias Cores Rosa". O ML não manda a
+// "Quantidade de moldes" na folha — só a Cor e o SKU. Então os moldes vêm do
+// SKU (último número, ex. TAP7-ROSA-900), ou da variação/título se vier lá.
+// Sai "TAPETINHO 7CM ROSA: 900 UN".
+function tapetinho(p, cfg) {
+  const titulo = String(p.title);
+  if (!/tapetinh/i.test(titulo) || /forminh/i.test(titulo)) return null;
+  const mMed = titulo.match(/(\d+(?:[.,]\d+)?)\s*cm(?![A-Za-zÀ-ÿ])/i);
+  const medida = mMed ? " " + mMed[1].replace(".", ",") + "CM" : "";
+  // Números que podem ser os moldes: 10 ou mais, que não sejam a medida (cm).
+  const numeros = (t) =>
+    [...String(t || "").matchAll(/(\d{2,5})(?!\s*(?:[.,]\d)?\s*cm)(?!\d)/gi)].map((m) => parseInt(m[1], 10)).filter((n) => n >= 10);
+  let porPacote = null;
+  const daVar = numeros(String(p.variacao || "").replace(/(\d+(?:[.,]\d+)?)\s*cm/gi, " "));
+  if (daVar.length) porPacote = daVar[daVar.length - 1];
+  if (!porPacote) {
+    const doSku = numeros(String(p.sku || "").replace(/(\d+(?:[.,]\d+)?)\s*cm/gi, " "));
+    if (doSku.length) porPacote = doSku[doSku.length - 1];
+  }
+  if (!porPacote) {
+    const mT = titulo.match(/(\d{2,5})\s*(?:un(?:i|id|ids|idade|idades)?\.?|tapetinhos?|moldes?)(?![A-Za-zÀ-ÿ])/i);
+    if (mT) porPacote = parseInt(mT[1], 10);
+  }
+  let cor = String(p.cor || "").trim();
+  if (!cor) cor = String(p.variacao || "").replace(/\d+(?:[.,]\d+)?\s*(?:cm|un\w*|moldes?)?/gi, " ").replace(/[,;|/]+/g, " ").trim();
+  if (!cor) {
+    const mC = titulo.match(/cores\s+(.+)$/i);
+    if (mC) cor = mC[1];
+  }
+  cor = cor.replace(/-/g, " ").replace(/\s+/g, " ").trim().toUpperCase();
+  const nome = ("TAPETINHO" + medida + (cor ? " " + cor : "")).trim();
+  const qtd = parseInt(String(p.qtd || p.quantidade || "1").replace(/\D/g, ""), 10) || 1;
+  return { nome, unidades: porPacote ? porPacote * qtd : null, qtd, tipo: "moldes" };
+}
+
 function caixaAcetato(p, cfg) {
   if (!cfg.lAcetato || !p || !p.title) return null;
+  const tap = tapetinho(p, cfg);
+  if (tap) return tap;
   const titulo = String(p.title);
   if (!/(?<![A-Za-zÀ-ÿ])(caixas?|caixinhas?|cxs?)(?![A-Za-zÀ-ÿ])/i.test(titulo) || /forminh/i.test(titulo)) return null;
   const varTxt = String(p.variacao || "");
@@ -1259,13 +1296,15 @@ function caixaAcetato(p, cfg) {
   return { nome, medida, unidades: porPacote ? porPacote * qtd : null, qtd };
 }
 
-function textoAcetato(nome, unidades, qtdSemConta) {
-  return unidades ? `${nome}: ${unidades} UN` : `${nome} — Qtd: ${qtdSemConta} — CONFERIR QUANTIDADE`;
+function textoAcetato(nome, unidades, qtdSemConta, tipo) {
+  return unidades
+    ? `${nome}: ${unidades} UN`
+    : `${nome} — Qtd: ${qtdSemConta} — CONFERIR ${tipo === "moldes" ? "QTD DE MOLDES" : "QUANTIDADE"}`;
 }
 
 function montarLinhaProduto(p, cfg) {
   const ac = caixaAcetato(p, cfg);
-  if (ac) return textoAcetato(ac.nome, ac.unidades, ac.qtd);
+  if (ac) return textoAcetato(ac.nome, ac.unidades, ac.qtd, ac.tipo);
   const partes = [];
   // Lulli: as caixas vêm PRIMEIRO na linha — é o que a expedição lê de relance.
   // Quando há caixas, a variação e a "Qtd" saem, porque as cores e a conta já
